@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>3D Rifle + Cars Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; }
+    #hud {
+      position: absolute;
+      top: 10px; left: 10px;
+      color: white;
+      font-family: monospace;
+      font-size: 18px;
+      display: none;
+    }
+    #tutorial {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8);
+      color: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      font-family: monospace;
+      font-size: 22px;
+      text-align: center;
+    }
+    #tutorial h1 {
+      font-size: 32px;
+      margin-bottom: 20px;
+    }
+    #tutorial p {
+      margin: 5px 0;
+    }
+    #tutorial span {
+      margin-top: 20px;
+      font-size: 18px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <!-- Tutorial overlay -->
+  <div id="tutorial">
+    <h1>🎮 Tutorial</h1>
+    <p>🖱️ Left Click → Shoot</p>
+    <p>🔄 R → Reload</p>
+    <p>🚗 Destroy cars (green)</p>
+    <p>🧟 Destroy enemies (red)</p>
+    <span>Press ENTER to start</span>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">Ammo: <span id="ammo">30</span></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.148.0/build/three.min.js"></script>
+  <script>
+    // Scene setup
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Light
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.position.set(5,10,5);
+    scene.add(light);
+
+    // Ground
+    const groundGeo = new THREE.PlaneGeometry(500,500);
+    const groundMat = new THREE.MeshPhongMaterial({color:0x444444});
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI/2;
+    scene.add(ground);
+
+    // Player camera
+    camera.position.set(0, 2, 5);
+
+    // Enemies
+    const enemies = [];
+    function spawnEnemy(x,z) {
+      const geo = new THREE.BoxGeometry(1,2,1);
+      const mat = new THREE.MeshPhongMaterial({color:0xff0000});
+      const enemy = new THREE.Mesh(geo, mat);
+      enemy.position.set(x,1,z);
+      enemy.health = 50;
+      scene.add(enemy);
+      enemies.push(enemy);
+    }
+    spawnEnemy(0,-10);
+    spawnEnemy(3,-15);
+
+    // Cars
+    const cars = [];
+    function spawnCar(x,z) {
+      const geo = new THREE.BoxGeometry(3,1,6);
+      const mat = new THREE.MeshPhongMaterial({color:0x00ff00});
+      const car = new THREE.Mesh(geo, mat);
+      car.position.set(x,0.5,z);
+      car.health = 200;
+      scene.add(car);
+      cars.push(car);
+    }
+    spawnCar(-5,-20);
+    spawnCar(5,-25);
+
+    // Shooting system
+    let ammo = 30;
+    let canShoot = true;
+    let gameActive = false;
+    const ammoDisplay = document.getElementById("ammo");
+
+    function shoot() {
+      if (!gameActive) return;
+      if (!canShoot || ammo <= 0) return;
+      ammo--;
+      ammoDisplay.innerText = ammo;
+
+      // Raycast
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+      const intersects = raycaster.intersectObjects([...enemies, ...cars]);
+
+      if (intersects.length > 0) {
+        const hit = intersects[0].object;
+        hit.health -= 20;
+        console.log(hit, "HP:", hit.health);
+
+        if (hit.health <= 0) {
+          scene.remove(hit);
+          if (enemies.includes(hit)) enemies.splice(enemies.indexOf(hit),1);
+          if (cars.includes(hit)) cars.splice(cars.indexOf(hit),1);
+        }
+      }
+
+      canShoot = false;
+      setTimeout(()=>canShoot=true, 100); // fire rate
+    }
+
+    // Reload
+    function reload() {
+      if (!gameActive) return;
+      canShoot = false;
+      setTimeout(()=>{
+        ammo = 30;
+        ammoDisplay.innerText = ammo;
+        canShoot = true;
+      }, 2000);
+    }
+
+    // Controls
+    document.addEventListener("mousedown", shoot);
+    document.addEventListener("keydown", (e)=>{
+      if (e.code === "KeyR") reload();
+      if (e.code === "Enter") startGame();
+    });
+
+    // Tutorial + Game start
+    const tutorial = document.getElementById("tutorial");
+    const hud = document.getElementById("hud");
+    function startGame() {
+      tutorial.style.display = "none";
+      hud.style.display = "block";
+      gameActive = true;
+    }
+
+    // Render loop
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // Resize
+    window.addEventListener('resize', ()=>{
+      camera.aspect = window.innerWidth/window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
